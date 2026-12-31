@@ -211,6 +211,7 @@ public class AntiSamyDOMScanner extends AbstractAntiSamyScanner {
 
         parser.setFeature("http://cyberneko.org/html/features/scanner/style/strip-cdata-delims", false);
         parser.setFeature("http://cyberneko.org/html/features/scanner/cdata-sections", true);
+        parser.setFeature("http://cyberneko.org/html/features/parse-noscript-content", false);
 
         try {
             parser.setFeature("http://cyberneko.org/html/features/enforce-strict-attribute-names", true);
@@ -718,7 +719,7 @@ public class AntiSamyDOMScanner extends AbstractAntiSamyScanner {
     }
 
     private void processCommentNode(Node node) {
-        if (!policy.isPreserveComments()) {
+        if (!policy.isPreserveComments() || isInsideRawTextTag(node)) {
             node.getParentNode().removeChild(node);
         } else {
             String value = ((Comment) node).getData();
@@ -728,6 +729,20 @@ public class AntiSamyDOMScanner extends AbstractAntiSamyScanner {
                 ((Comment) node).setData(conditionalDirectives.matcher(value).replaceAll(""));
             }
         }
+    }
+
+    /*
+     * A comment that the parser placed inside a raw text element (e.g. after "<textarea/>") would
+     * be serialized as-is, and the browser would read it as that element's text: a closing tag in
+     * the comment would end the element and let the rest of the comment run as markup.
+     */
+    private static boolean isInsideRawTextTag(Node node) {
+        for (Node parent = node.getParentNode(); parent != null; parent = parent.getParentNode()) {
+            if (parent instanceof Element && Constants.rawTextTags.contains(parent.getNodeName().toLowerCase())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean removeDisallowedEmpty(Node node){

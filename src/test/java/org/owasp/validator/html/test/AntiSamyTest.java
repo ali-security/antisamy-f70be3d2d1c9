@@ -1436,4 +1436,50 @@ static final String test33 = "<html>\n"
         assertThat(as.scan(input, policy, AntiSamy.DOM).getCleanHTML(), not(containsString("mxss")));
         assertThat(as.scan(input, policy, AntiSamy.SAX).getCleanHTML(), not(containsString("mxss")));
     }
+
+    @Test
+    public void testRawTextProcessingWhenPreservingComments() throws ScanException, PolicyException {
+        // Concern is that when preserving comments, certain tags would get their content badly parsed
+        // due to mutation XSS.
+        String[] payloads = {
+            "<noscript><!--</noscript><img src=x onerror=mxss(1)>-->",
+            "<textarea/><!--</textarea><img src=x onerror=mxss(1)>-->",
+            "<xmp/><!--</xmp><img src=x onerror=mxss(1)>-->"
+        };
+
+        TestPolicy revised = policy.cloneWithDirective(Policy.PRESERVE_COMMENTS, "true");
+        Tag tag = new Tag("xmp", Collections.<String, Attribute>emptyMap(), Policy.ACTION_VALIDATE);
+        revised = revised.addTagRule(tag);
+
+        for (String payload : payloads) {
+            assertThat(as.scan(payload, revised, AntiSamy.DOM).getCleanHTML(), not(containsString("mxss")));
+            assertThat(as.scan(payload, revised, AntiSamy.SAX).getCleanHTML(), not(containsString("mxss")));
+        }
+    }
+
+    @Test
+    public void testCommentsInsideSelfClosedRawTextTags() throws ScanException, PolicyException {
+        // NekoHTML keeps a self-closed raw text tag (e.g. "<noscript/>") open but parses what follows
+        // as markup, so a following comment ends up inside it, possibly nested in other tags. Such a
+        // comment must not be preserved, otherwise the browser reads it as text and the closing tag
+        // in it lets the rest run.
+        String[] payloads = {
+            "<noscript/><!--</noscript><img src=x onerror=mxss(1)>-->",
+            "<textarea/><b><!--</textarea><img src=x onerror=mxss(1)>--></b>",
+            "<title/><!--</title><img src=x onerror=mxss(1)>-->"
+        };
+
+        TestPolicy revised = policy.cloneWithDirective(Policy.PRESERVE_COMMENTS, "true");
+        Tag tag = new Tag("title", Collections.<String, Attribute>emptyMap(), Policy.ACTION_VALIDATE);
+        revised = revised.addTagRule(tag);
+
+        for (String payload : payloads) {
+            assertThat(as.scan(payload, revised, AntiSamy.DOM).getCleanHTML(), not(containsString("mxss")));
+            assertThat(as.scan(payload, revised, AntiSamy.SAX).getCleanHTML(), not(containsString("mxss")));
+        }
+
+        // Comments outside raw text tags are still preserved.
+        assertThat(as.scan("<div>text <!-- comment --></div>", revised, AntiSamy.DOM).getCleanHTML(), containsString("<!-- comment -->"));
+        assertThat(as.scan("<div>text <!-- comment --></div>", revised, AntiSamy.SAX).getCleanHTML(), containsString("<!-- comment -->"));
+    }
 }

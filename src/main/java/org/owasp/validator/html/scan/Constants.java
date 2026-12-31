@@ -46,6 +46,15 @@ public class Constants {
     	"iframe", "script", "link"
     };
 
+    /*
+     * Tags whose content browsers parse as (escapable) raw text instead of markup. A comment kept
+     * inside one of them is read by the browser as plain text, so a closing tag written within the
+     * comment ends the element early and the markup after it is parsed as real HTML (mutation XSS).
+     */
+    static final Set<String> rawTextTags = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
+        "iframe", "noembed", "noframes", "noscript", "plaintext", "script", "style", "textarea", "title", "xmp"
+    )));
+
     static {
         Attribute paramNameAttr = new Attribute("name", Arrays.asList(Policy.ANYTHING_REGEXP), Collections.<String>emptyList(), null, null );
         Attribute paramValueAttr = new Attribute("value", Arrays.asList(Policy.ANYTHING_REGEXP), Collections.<String>emptyList(), null, null );
