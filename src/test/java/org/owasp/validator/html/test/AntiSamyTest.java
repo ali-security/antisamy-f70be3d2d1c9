@@ -1482,4 +1482,40 @@ static final String test33 = "<html>\n"
         assertThat(as.scan("<div>text <!-- comment --></div>", revised, AntiSamy.DOM).getCleanHTML(), containsString("<!-- comment -->"));
         assertThat(as.scan("<div>text <!-- comment --></div>", revised, AntiSamy.SAX).getCleanHTML(), containsString("<!-- comment -->"));
     }
+
+    @Test
+    public void testBangCommentsWhenPreservingComments() throws ScanException, PolicyException {
+        // Concern is that when preserving comments, certain endings of comments would be
+        // misinterpreted.
+        TestPolicy revised = policy.cloneWithDirective(Policy.PRESERVE_COMMENTS, "true");
+        assertThat(as.scan("<!--<div/>--!><img src=x onerror=mxss(1)> <li>--></p>", revised, AntiSamy.DOM).getCleanHTML(), not(containsString("mxss")));
+        assertThat(as.scan("<!--<div/>--!><img src=x onerror=mxss(1)> <li>--></p>", revised, AntiSamy.SAX).getCleanHTML(), not(containsString("mxss")));
+        assertThat(as.scan("<!--<div/>--><img src=x onerror=mxss(1)> <li>--></p><input/>", revised, AntiSamy.DOM).getCleanHTML(), not(containsString("mxss")));
+        assertThat(as.scan("<!--<div/>--><img src=x onerror=mxss(1)> <li>--></p><input/>", revised, AntiSamy.SAX).getCleanHTML(), not(containsString("mxss")));
+    }
+
+    @Test
+    public void testCommentEndingsSeenByBrowsersWhenPreservingComments() throws ScanException, PolicyException {
+        // NekoHTML only ends a comment at "-->", while browsers also end it at "--!>" and right after
+        // the opening "<!--" when ">" or "->" follows. A comment holding such text must not be
+        // preserved, otherwise the browser closes it early and runs the rest of it as markup.
+        String[] payloads = {
+            "<div><!--<div/>--!><img src=x onerror=mxss(1)> <li>--></div>",
+            "<div><!--><img src=x onerror=mxss(1)>--></div>",
+            "<div><!---><img src=x onerror=mxss(1)>--></div>",
+            // "--!>" only shows up once the conditional directive is stripped from the comment
+            "<div><!--a--[if IE]!><img src=x onerror=mxss(1)>--></div>"
+        };
+
+        TestPolicy revised = policy.cloneWithDirective(Policy.PRESERVE_COMMENTS, "true");
+
+        for (String payload : payloads) {
+            assertThat(as.scan(payload, revised, AntiSamy.DOM).getCleanHTML(), not(containsString("mxss")));
+            assertThat(as.scan(payload, revised, AntiSamy.SAX).getCleanHTML(), not(containsString("mxss")));
+        }
+
+        // Comments that browsers end at the same place as NekoHTML are still preserved.
+        assertThat(as.scan("<div>text <!-- a -- b --! c --></div>", revised, AntiSamy.DOM).getCleanHTML(), containsString("<!-- a -- b --! c -->"));
+        assertThat(as.scan("<div>text <!-- a -- b --! c --></div>", revised, AntiSamy.SAX).getCleanHTML(), containsString("<!-- a -- b --! c -->"));
+    }
 }

@@ -24,6 +24,7 @@
 package org.owasp.validator.html.scan;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 import org.owasp.validator.html.Policy;
 import org.owasp.validator.html.model.Attribute;
@@ -54,6 +55,13 @@ public class Constants {
     static final Set<String> rawTextTags = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
         "iframe", "noembed", "noframes", "noscript", "plaintext", "script", "style", "textarea", "title", "xmp"
     )));
+
+    /*
+     * Comment text that browsers read as the end of the comment while NekoHTML keeps it inside:
+     * "--!>" (or "-->") anywhere, or ">" / "->" right after the opening "<!--". A comment kept with
+     * such text is closed early by the browser and the rest of it is parsed as real HTML (mutation XSS).
+     */
+    static final Pattern earlyCommentEnd = Pattern.compile("^-?>|--!?>");
 
     static {
         Attribute paramNameAttr = new Attribute("name", Arrays.asList(Policy.ANYTHING_REGEXP), Collections.<String>emptyList(), null, null );
